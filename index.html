@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>假 AI</title>
+<style>
+  :root {
+    --bg: #121212;
+    --panel: #1c1c1e;
+    --bubble-me: #0b84fe;
+    --bubble-other: #2c2c2e;
+    --text: #f2f2f7;
+    --sub: #8e8e93;
+    --line: #2a2a2c;
+    --ok: #34c759;
+    --bad: #ff3b30;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  body { display: flex; flex-direction: column; }
+
+  /* 顶部极简栏 */
+  .topbar {
+    height: 48px;
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    background: #181818;
+    border-bottom: 1px solid #222;
+  }
+  .menu-btn {
+    background: none; border: none; color: #fff;
+    font-size: 20px; line-height: 1; padding: 6px 8px 6px 0;
+  }
+  .status-pill {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--sub);
+    background: #242426;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+
+  /* 聊天区 */
+  .chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .empty {
+    margin: auto;
+    text-align: center;
+    color: var(--sub);
+    font-size: 14px;
+    line-height: 1.8;
+  }
+  .row {
+    display: flex;
+    flex-direction: column;
+    max-width: 82%;
+  }
+  .row.me { align-self: flex-end; align-items: flex-end; }
+  .row.other { align-self: flex-start; align-items: flex-start; }
+
+  .bubble {
+    padding: 10px 14px;
+    border-radius: 18px;
+    font-size: 15px;
+    line-height: 1.45;
+    word-break: break-word;
+    white-space: pre-wrap;
+  }
+  .me .bubble {
+    background: var(--bubble-me);
+    color: #fff;
+    border-bottom-right-radius: 6px;
+  }
+  .other .bubble {
+    background: var(--bubble-other);
+    color: var(--text);
+    border-bottom-left-radius: 6px;
+  }
+
+  .meta {
+    font-size: 11px;
+    color: var(--sub);
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tick { font-weight: 700; }
+  .tick.ok { color: var(--ok); }
+  .tick.bad { color: var(--bad); }
+  .report-link {
+    color: #ff453a;
+    font-size: 11px;
+    background: none;
+    border: none;
+    padding: 0;
+    margin-left: 4px;
+    opacity: 0.85;
+  }
+
+  .thinking {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--sub);
+  }
+  .spinner {
+    width: 12px; height: 12px;
+    border: 2px solid #444;
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 底部输入 */
+  .composer {
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid #222;
+    background: #181818;
+  }
+  .mode-bar {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+    overflow-x: auto;
+  }
+  .mode-chip {
+    font-size: 12px;
+    color: var(--sub);
+    background: #242426;
+    border: 1px solid #333;
+    border-radius: 999px;
+    padding: 4px 12px;
+    white-space: nowrap;
+  }
+  .mode-chip.active {
+    color: #111;
+    background: #f2f2f7;
+    border-color: #f2f2f7;
+    font-weight: 600;
+  }
+  .input-row { display: flex; gap: 8px; }
+  input[type="text"] {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid #333;
+    color: var(--text);
+    border-radius: 999px;
+    padding: 11px 16px;
+    font-size: 15px;
+    outline: none;
+  }
+  button.send {
+    background: #f2f2f7;
+    color: #111;
+    border: none;
+    border-radius: 999px;
+    padding: 0 18px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  button.send:disabled { opacity: 0.4; }
+
+  /* 抽屉菜单 */
+  .drawer-mask {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.55);
+    display: none; z-index: 20;
+  }
+  .drawer {
+    position: fixed; top: 0; left: 0; bottom: 0;
+    width: 260px;
+    background: #161616;
+    border-right: 1px solid #2a2a2c;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    z-index: 21;
+    display: flex; flex-direction: column;
+    padding: 18px 14px;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-mask.open { display: block; }
+  .drawer h2 {
+    margin: 0 0 14px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .role-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 12px;
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 14px;
+    margin-bottom: 8px;
+    background: transparent;
+    border: none;
+    text-align: left;
+    width: 100%;
+  }
+  .role-item.active { background: #2c2c2e; }
+  .drawer .bottom {
+    margin-top: auto;
+    display: flex;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--sub);
+    padding-top: 12px;
+    border-top: 1px solid #262626;
+  }
+  .drawer .bottom button {
+    background: none; border: none; color: var(--sub);
+    font-size: 12px; display: flex; align-items: center; gap: 4px;
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="menu-btn" onclick="toggleDrawer(true)">☰</button>
+  <span class="status-pill" id="roleBadge">人类模式</span>
+</div>
+
+<div class="chat" id="chat"></div>
+
+<div class="composer">
+  <div class="mode-bar" id="modeBar">
+    <button class="mode-chip active" data-type="text" onclick="setType('text', this)">文字</button>
+    <button class="mode-chip" data-type="image" onclick="setType('image', this)">图文</button>
+    <button class="mode-chip" data-type="draw" onclick="setType('draw', this)">绘画</button>
+  </div>
+  <div class="input-row">
+    <input type="text" id="msg" placeholder="写下你的问题..." autocomplete="off" />
+    <button class="send" id="sendBtn" onclick="send()">发送</button>
+  </div>
+</div>
+
+<!-- 抽屉 -->
+<div class="drawer-mask" id="mask" onclick="toggleDrawer(false)"></div>
+<div class="drawer" id="drawer">
+  <h2>假 AI · 模式</h2>
+  <button class="role-item active" id="roleHuman" onclick="setRole('human')">作为人类来玩 <span>›</span></button>
+  <button class="role-item" id="roleAI" onclick="setRole('ai')">作为 AI 来工作 <span>›</span></button>
+
+  <div class="bottom">
+    <button onclick="newChat()">✎ 新聊天</button>
+    <button onclick="clearAll()">🗑 清空</button>
+  </div>
+</div>
+
+<script>
+  const chatEl = document.getElementById('chat');
+  const input = document.getElementById('msg');
+  const sendBtn = document.getElementById('sendBtn');
+  const roleBadge = document.getElementById('roleBadge');
+
+  const STORAGE_KEY = 'fake_ai_chat_v1';
+  let state = {
+    role: 'human',
+    type: 'text',
+    messages: []
+  };
+
+  const timeLabels = {
+    text: '60 秒',
+    image: '120 秒',
+    draw: '3-5 分钟'
+  };
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) state = JSON.parse(raw);
+    } catch(e) {}
+    syncUI();
+    render();
+  }
+  function save() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function syncUI() {
+    roleBadge.textContent = state.role === 'human' ? '人类模式' : 'AI 模式';
+    document.getElementById('roleHuman').classList.toggle('active', state.role === 'human');
+    document.getElementById('roleAI').classList.toggle('active', state.role === 'ai');
+    document.querySelectorAll('.mode-chip').forEach(el => {
+      el.classList.toggle('active', el.dataset.type === state.type);
+    });
+    input.placeholder = state.role === 'human'
+      ? '输入你的诉求...'
+      : '作为 AI 回答人类...';
+  }
+
+  function setRole(r) {
+    state.role = r;
+    save();
+    syncUI();
+    toggleDrawer(false);
+  }
+  function setType(t, el) {
+    state.type = t;
+    document.querySelectorAll('.mode-chip').forEach(e => e.classList.remove('active'));
+    el.classList.add('active');
+    save();
+  }
+
+  function nowTime() {
+    const d = new Date();
+    return d.toTimeString().slice(0,5);
+  }
+
+  function render() {
+    chatEl.innerHTML = '';
+    if (!state.messages.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '此刻没有对话\n点左上角切换「人类 / AI」\n开始一场假 AI 扮演';
+      chatEl.appendChild(empty);
+      return;
+    }
+    state.messages.forEach(m => appendMsgDOM(m));
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  function appendMsgDOM(m) {
+    const row = document.createElement('div');
+    row.className = 'row ' + (m.sender === state.role ? 'me' : 'other');
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = m.text;
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+
+    const time = document.createElement('span');
+    time.textContent = m.time;
+    meta.appendChild(time);
+
+    if (m.sender === state.role) {
+      const tick = document.createElement('span');
+      tick.className = 'tick ' + (m.ok ? 'ok' : 'bad');
+      tick.textContent = m.ok ? '✓' : '✕';
+      meta.appendChild(tick);
+    } else {
+      const rep = document.createElement('button');
+      rep.className = 'report-link';
+      rep.textContent = '举报';
+      rep.onclick = () => alert('已记录举报，内容将交由小管家人工复核。');
+      meta.appendChild(rep);
+    }
+
+    row.appendChild(bubble);
+    row.appendChild(meta);
+    chatEl.appendChild(row);
+  }
+
+  function send() {
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    sendBtn.disabled = true;
+
+    const ok = Math.random() > 0.12;
+    const msg = {
+      id: Date.now(),
+      sender: state.role,
+      text,
+      time: nowTime(),
+      ok,
+      type: state.type
+    };
+    state.messages.push(msg);
+    save();
+    render();
+
+    if (state.role === 'human' && ok) {
+      setTimeout(() => {
+        const waitLabel = timeLabels[state.type] || '60 秒';
+        const thinkRow = document.createElement('div');
+        thinkRow.className = 'row other';
+        thinkRow.innerHTML = `<div class="bubble"><span class="thinking"><span class="spinner"></span>小管家正在思考（${waitLabel}）...</span></div>`;
+        chatEl.appendChild(thinkRow);
+        chatEl.scrollTop = chatEl.scrollHeight;
+
+        setTimeout(() => {
+          thinkRow.remove();
+          const reply = {
+            id: Date.now(),
+            sender: 'ai',
+            text: '收到！这里是人类扮演的假 AI 回复，感谢你的耐心等待～',
+            time: nowTime(),
+            ok: true,
+            type: state.type
+          };
+          state.messages.push(reply);
+          save();
+          render();
+          sendBtn.disabled = false;
+        }, 1600);
+      }, 300);
+    } else {
+      setTimeout(() => { sendBtn.disabled = false; }, 400);
+    }
+  }
+
+  function newChat() {
+    state.messages = [];
+    save();
+    render();
+    toggleDrawer(false);
+  }
+  function clearAll() {
+    if (!confirm('确定清空所有聊天存档吗？')) return;
+    state.messages = [];
+    save();
+    render();
+    toggleDrawer(false);
+  }
+
+  function toggleDrawer(open) {
+    document.getElementById('drawer').classList.toggle('open', open);
+    document.getElementById('mask').classList.toggle('open', open);
+  }
+
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+
+  load();
+</script>
+</body>
+</html>
